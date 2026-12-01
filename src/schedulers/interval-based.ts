@@ -39,6 +39,7 @@ export class IntervalBasedCronScheduler {
 	#intervalId?: ReturnType<typeof setInterval>
 	#tasks: ITaskWrapper[] = []
 	#nextTaskId = 1
+	#cancelledTaskIds?: Set<number>
 
 	/**
 	 * Creates and starts a new scheduler with the given interval.
@@ -103,6 +104,7 @@ export class IntervalBasedCronScheduler {
 		const taskIndex = this.#tasks.findIndex((task) => task.id === id)
 		if (taskIndex === -1) throw new Error('Task not found.')
 		this.#tasks.splice(taskIndex, 1)
+		this.#cancelledTaskIds?.add(id)
 	}
 
 	/* Sorts the tasks array based on the next execution time so that the next task is first in the array. */
@@ -117,11 +119,20 @@ export class IntervalBasedCronScheduler {
 		let taskExecuted = false
 		let oneTimeTaskExecuted = false
 
-		// Execute all due tasks and update nextExecution for non-one-time tasks.
-		for (let i = 0; i < this.#tasks.length; i += 1) {
-			const task = this.#tasks[i]
+		// Keep a stable due list when callbacks register or unregister tasks.
+		const dueTasks: ITaskWrapper[] = []
+		for (const task of this.#tasks) {
+			if (task.nextExecution.getTime() > now) break
+			dueTasks.push(task)
+		}
+		if (dueTasks.length === 0) return
 
-			if (task.nextExecution.getTime() <= now) {
+		const cancelledTaskIds = new Set<number>()
+		this.#cancelledTaskIds = cancelledTaskIds
+		try {
+			for (const task of dueTasks) {
+				if (cancelledTaskIds.has(task.id)) continue
+
 				wrapFunction(task.task, task.errorHandler)()
 
 				if (!task.isOneTimeTask) {
@@ -130,9 +141,9 @@ export class IntervalBasedCronScheduler {
 				} else {
 					oneTimeTaskExecuted = true
 				}
-			} else {
-				break
 			}
+		} finally {
+			this.#cancelledTaskIds = undefined
 		}
 
 		if (oneTimeTaskExecuted) {
