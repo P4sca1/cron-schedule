@@ -375,6 +375,71 @@ describe('getNextDate(s)', () => {
 		])
 	})
 
+	// Like cron(8), a date matches when either the day of month or the weekday matches only if both fields
+	// are restricted (i.e. do not start with "*"). Otherwise both have to match.
+	test('Should match day of month and weekday, when one of them starts with an asterisk', () => {
+		const startDate = new Date(2026, 5, 1, 0, 0, 0) // Monday
+
+		expect(
+			parseCronExpression('0 0 */2 * 1').getNextDates(3, startDate),
+		).toStrictEqual([
+			new Date(2026, 5, 15, 0, 0, 0),
+			new Date(2026, 5, 29, 0, 0, 0),
+			new Date(2026, 6, 13, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 */2 * */2').getNextDates(6, startDate),
+		).toStrictEqual([
+			new Date(2026, 5, 7, 0, 0, 0),
+			new Date(2026, 5, 9, 0, 0, 0),
+			new Date(2026, 5, 11, 0, 0, 0),
+			new Date(2026, 5, 13, 0, 0, 0),
+			new Date(2026, 5, 21, 0, 0, 0),
+			new Date(2026, 5, 23, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 0 */2 * 1').getNextDate(startDate),
+		).toStrictEqual(new Date(2026, 5, 15, 0, 0, 0))
+
+		expect(
+			parseCronExpression('0 0 */1 * 1').getNextDates(2, startDate),
+		).toStrictEqual([
+			new Date(2026, 5, 8, 0, 0, 0),
+			new Date(2026, 5, 15, 0, 0, 0),
+		])
+	})
+
+	test('Should match day of month or weekday, when both are restricted', () => {
+		const startDate = new Date(2026, 5, 1, 0, 0, 0) // Monday
+
+		// 1-31 and 0-7 are restricted, even though they contain every day.
+		expect(
+			parseCronExpression('0 0 1-31 * 1').getNextDates(3, startDate),
+		).toStrictEqual([
+			new Date(2026, 5, 2, 0, 0, 0),
+			new Date(2026, 5, 3, 0, 0, 0),
+			new Date(2026, 5, 4, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 1 * 0-7').getNextDates(2, startDate),
+		).toStrictEqual([
+			new Date(2026, 5, 2, 0, 0, 0),
+			new Date(2026, 5, 3, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 13 * 5').getNextDates(4, startDate),
+		).toStrictEqual([
+			new Date(2026, 5, 5, 0, 0, 0),
+			new Date(2026, 5, 12, 0, 0, 0),
+			new Date(2026, 5, 13, 0, 0, 0),
+			new Date(2026, 5, 19, 0, 0, 0),
+		])
+	})
+
 	test('Should work with leap years', () => {
 		const startDate = new Date(2020, 0, 1, 0, 0, 0)
 		const cron = parseCronExpression('0 0 29 2 *')
@@ -383,6 +448,38 @@ describe('getNextDate(s)', () => {
 			new Date(2024, 1, 29, 0, 0, 0),
 			new Date(2028, 1, 29, 0, 0, 0),
 		])
+	})
+
+	test('Should find dates that occur years apart', () => {
+		const startDate = new Date(2026, 0, 1, 0, 0, 0)
+
+		// February 1st on a Monday.
+		expect(
+			parseCronExpression('0 0 */30 2 1').getNextDates(2, startDate),
+		).toStrictEqual([
+			new Date(2027, 1, 1, 0, 0, 0),
+			new Date(2038, 1, 1, 0, 0, 0),
+		])
+
+		// February 29th on a Sunday.
+		expect(
+			parseCronExpression('0 0 29 2 */7').getNextDates(2, startDate),
+		).toStrictEqual([
+			new Date(2032, 1, 29, 0, 0, 0),
+			new Date(2060, 1, 29, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 29 2 */7').getNextDate(new Date(2089, 0, 1)),
+		).toStrictEqual(new Date(2128, 1, 29, 0, 0, 0))
+		expect(
+			parseCronExpression('0 0 29 2 */7').getNextDate(new Date(2088, 1, 29)),
+		).toStrictEqual(new Date(2128, 1, 29, 0, 0, 0))
+
+		// 2100 is not a leap year.
+		expect(
+			parseCronExpression('0 0 29 2 *').getNextDate(new Date(2097, 0, 1)),
+		).toStrictEqual(new Date(2104, 1, 29, 0, 0, 0))
 	})
 })
 
@@ -479,6 +576,45 @@ describe('getPrevDate(s)', () => {
 		])
 	})
 
+	test('Should match day of month and weekday, when one of them starts with an asterisk', () => {
+		const startDate = new Date(2026, 5, 1, 0, 0, 0)
+
+		expect(
+			parseCronExpression('0 0 */2 * 1').getPrevDates(3, startDate),
+		).toStrictEqual([
+			new Date(2026, 4, 25, 0, 0, 0),
+			new Date(2026, 4, 11, 0, 0, 0),
+			new Date(2026, 3, 27, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 */2 * */2').getPrevDates(4, startDate),
+		).toStrictEqual([
+			new Date(2026, 4, 31, 0, 0, 0),
+			new Date(2026, 4, 23, 0, 0, 0),
+			new Date(2026, 4, 21, 0, 0, 0),
+			new Date(2026, 4, 19, 0, 0, 0),
+		])
+	})
+
+	test('Should match day of month or weekday, when both are restricted', () => {
+		const startDate = new Date(2026, 5, 1, 0, 0, 0)
+
+		expect(
+			parseCronExpression('0 0 1-31 * 1').getPrevDates(2, startDate),
+		).toStrictEqual([
+			new Date(2026, 4, 31, 0, 0, 0),
+			new Date(2026, 4, 30, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 1 * 0-7').getPrevDates(2, startDate),
+		).toStrictEqual([
+			new Date(2026, 4, 31, 0, 0, 0),
+			new Date(2026, 4, 30, 0, 0, 0),
+		])
+	})
+
 	test('Should work with leap years', () => {
 		const startDate = new Date(2020, 0, 1, 0, 0, 0)
 		const cron = parseCronExpression('0 0 29 2 *')
@@ -487,6 +623,37 @@ describe('getPrevDate(s)', () => {
 			new Date(2012, 1, 29, 0, 0, 0),
 			new Date(2008, 1, 29, 0, 0, 0),
 		])
+	})
+
+	test('Should find dates that occur years apart', () => {
+		const startDate = new Date(2026, 0, 1, 0, 0, 0)
+
+		expect(
+			parseCronExpression('0 0 */30 2 1').getPrevDates(2, startDate),
+		).toStrictEqual([
+			new Date(2021, 1, 1, 0, 0, 0),
+			new Date(2016, 1, 1, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 29 2 */7').getPrevDate(startDate),
+		).toStrictEqual(new Date(2004, 1, 29, 0, 0, 0))
+		expect(
+			parseCronExpression('0 0 29 2 */7').getPrevDate(new Date(2127, 0, 1)),
+		).toStrictEqual(new Date(2088, 1, 29, 0, 0, 0))
+		expect(
+			parseCronExpression('0 0 29 2 */7').getPrevDate(new Date(2128, 1, 29)),
+		).toStrictEqual(new Date(2088, 1, 29, 0, 0, 0))
+	})
+
+	test('Should throw when no date exists', () => {
+		const cron = parseCronExpression('0 0 30 2 *')
+		expect(() => cron.getNextDate(new Date(2026, 0, 1))).toThrow(
+			'No valid next date was found.',
+		)
+		expect(() => cron.getPrevDate(new Date(2026, 0, 1))).toThrow(
+			'No valid previous date was found.',
+		)
 	})
 })
 
@@ -560,5 +727,70 @@ describe('matchDate', () => {
 		const cron = parseCronExpression('* * 1 * *') // Only match on the first of every month.
 		expect(cron.matchDate(new Date(2022, 4, 1))).toBeTruthy()
 		expect(cron.matchDate(new Date(2022, 4, 2))).toBeFalsy()
+	})
+
+	test('It should match day of month and weekday, when one of them starts with an asterisk', () => {
+		const cron = parseCronExpression('0 0 */2 * 1') // Mondays on odd days of month.
+		expect(cron.matchDate(new Date(2026, 5, 15))).toBeTruthy() // Monday
+		expect(cron.matchDate(new Date(2026, 5, 8))).toBeFalsy() // Monday
+		expect(cron.matchDate(new Date(2026, 5, 3))).toBeFalsy() // Wednesday
+
+		const cron2 = parseCronExpression('0 0 1 * */1') // Only match on the first of every month.
+		expect(cron2.matchDate(new Date(2026, 5, 1))).toBeTruthy()
+		expect(cron2.matchDate(new Date(2026, 5, 2))).toBeFalsy()
+	})
+
+	test('It should match day of month or weekday, when both are restricted', () => {
+		const cron = parseCronExpression('0 0 1-31 * 1')
+		expect(cron.matchDate(new Date(2026, 5, 2))).toBeTruthy() // Tuesday
+
+		const cron2 = parseCronExpression('0 0 1 * 0-6')
+		expect(cron2.matchDate(new Date(2026, 5, 2))).toBeTruthy()
+
+		const cron3 = parseCronExpression('0 0 13 * 5')
+		expect(cron3.matchDate(new Date(2026, 5, 5))).toBeTruthy() // Friday
+		expect(cron3.matchDate(new Date(2026, 5, 13))).toBeTruthy() // Saturday
+		expect(cron3.matchDate(new Date(2026, 5, 14))).toBeFalsy() // Sunday
+	})
+
+	test('It should use the given restrictions of day of month and weekday', () => {
+		const definition = {
+			seconds: new Set([0]),
+			minutes: new Set([0]),
+			hours: new Set([0]),
+			days: new Set(Array.from({ length: 31 }, (_, i) => i + 1)),
+			months: new Set(Array.from({ length: 12 }, (_, i) => i)),
+			weekdays: new Set([1]),
+		}
+		const monday = new Date(2026, 5, 1)
+		const tuesday = new Date(2026, 5, 2)
+
+		// Without restrictions, a field is restricted when it does not contain every value.
+		const cron = new Cron(definition)
+		expect(cron.matchDate(monday)).toBeTruthy()
+		expect(cron.matchDate(tuesday)).toBeFalsy()
+		expect(cron.getNextDate(monday)).toStrictEqual(new Date(2026, 5, 8))
+
+		const cron2 = new Cron({ ...definition, daysRestricted: true })
+		expect(cron2.matchDate(tuesday)).toBeTruthy()
+		expect(cron2.getNextDate(monday)).toStrictEqual(tuesday)
+
+		const cron3 = new Cron({
+			...definition,
+			days: new Set([1, 3]),
+			weekdaysRestricted: false,
+		})
+		expect(cron3.matchDate(monday)).toBeTruthy()
+		expect(cron3.matchDate(new Date(2026, 5, 3))).toBeFalsy() // Wednesday
+		expect(cron3.getNextDate(monday)).toStrictEqual(new Date(2026, 7, 3))
+		expect(cron3.getPrevDate(monday)).toStrictEqual(new Date(2025, 11, 1))
+
+		const cron4 = new Cron({
+			...definition,
+			days: new Set([1, 15]),
+			weekdays: new Set([0, 1, 2, 3, 4, 5, 6]),
+		})
+		expect(cron4.matchDate(tuesday)).toBeFalsy()
+		expect(cron4.getNextDate(monday)).toStrictEqual(new Date(2026, 5, 15))
 	})
 })
