@@ -449,6 +449,38 @@ describe('getNextDate(s)', () => {
 			new Date(2028, 1, 29, 0, 0, 0),
 		])
 	})
+
+	test('Should find dates that occur years apart', () => {
+		const startDate = new Date(2026, 0, 1, 0, 0, 0)
+
+		// February 1st on a Monday.
+		expect(
+			parseCronExpression('0 0 */30 2 1').getNextDates(2, startDate),
+		).toStrictEqual([
+			new Date(2027, 1, 1, 0, 0, 0),
+			new Date(2038, 1, 1, 0, 0, 0),
+		])
+
+		// February 29th on a Sunday.
+		expect(
+			parseCronExpression('0 0 29 2 */7').getNextDates(2, startDate),
+		).toStrictEqual([
+			new Date(2032, 1, 29, 0, 0, 0),
+			new Date(2060, 1, 29, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 29 2 */7').getNextDate(new Date(2089, 0, 1)),
+		).toStrictEqual(new Date(2128, 1, 29, 0, 0, 0))
+		expect(
+			parseCronExpression('0 0 29 2 */7').getNextDate(new Date(2088, 1, 29)),
+		).toStrictEqual(new Date(2128, 1, 29, 0, 0, 0))
+
+		// 2100 is not a leap year.
+		expect(
+			parseCronExpression('0 0 29 2 *').getNextDate(new Date(2097, 0, 1)),
+		).toStrictEqual(new Date(2104, 1, 29, 0, 0, 0))
+	})
 })
 
 describe('getNextDatesIterator', () => {
@@ -591,6 +623,37 @@ describe('getPrevDate(s)', () => {
 			new Date(2012, 1, 29, 0, 0, 0),
 			new Date(2008, 1, 29, 0, 0, 0),
 		])
+	})
+
+	test('Should find dates that occur years apart', () => {
+		const startDate = new Date(2026, 0, 1, 0, 0, 0)
+
+		expect(
+			parseCronExpression('0 0 */30 2 1').getPrevDates(2, startDate),
+		).toStrictEqual([
+			new Date(2021, 1, 1, 0, 0, 0),
+			new Date(2016, 1, 1, 0, 0, 0),
+		])
+
+		expect(
+			parseCronExpression('0 0 29 2 */7').getPrevDate(startDate),
+		).toStrictEqual(new Date(2004, 1, 29, 0, 0, 0))
+		expect(
+			parseCronExpression('0 0 29 2 */7').getPrevDate(new Date(2127, 0, 1)),
+		).toStrictEqual(new Date(2088, 1, 29, 0, 0, 0))
+		expect(
+			parseCronExpression('0 0 29 2 */7').getPrevDate(new Date(2128, 1, 29)),
+		).toStrictEqual(new Date(2088, 1, 29, 0, 0, 0))
+	})
+
+	test('Should throw when no date exists', () => {
+		const cron = parseCronExpression('0 0 30 2 *')
+		expect(() => cron.getNextDate(new Date(2026, 0, 1))).toThrow(
+			'No valid next date was found.',
+		)
+		expect(() => cron.getPrevDate(new Date(2026, 0, 1))).toThrow(
+			'No valid previous date was found.',
+		)
 	})
 })
 

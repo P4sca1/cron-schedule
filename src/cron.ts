@@ -514,9 +514,9 @@ export class Cron {
 			minYear++
 		}
 
-		// We try every month within the next 5 years to make sure that we tried to
-		// find a matching date insidde a whole leap year.
-		const maxIterations = this.months.length * 5
+		// We try every month within the next 400 years, after which the Gregorian calendar repeats,
+		// to make sure that we tried every combination of day of month, weekday and leap year.
+		const maxIterations = this.months.length * 400
 
 		for (let i = 0; i < maxIterations; i++) {
 			// Get the next year and month.
@@ -680,9 +680,9 @@ export class Cron {
 			maxYear--
 		}
 
-		// We try every month within the past 5 years to make sure that we tried to
-		// find a matching date inside a whole leap year.
-		const maxIterations = this.reversed.months.length * 5
+		// We try every month within the past 400 years, after which the Gregorian calendar repeats,
+		// to make sure that we tried every combination of day of month, weekday and leap year.
+		const maxIterations = this.reversed.months.length * 400
 
 		for (let i = 0; i < maxIterations; i++) {
 			// Get the next year and month.
