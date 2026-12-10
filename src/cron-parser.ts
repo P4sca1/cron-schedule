@@ -220,6 +220,9 @@ export function parseCronExpression(
 					(x) => x % 7,
 				),
 			),
+			// Like cron(8), a day field is restricted unless it starts with "*" (e.g. "*" or "*/2").
+			daysRestricted: !rawDays.startsWith('*'),
+			weekdaysRestricted: !rawWeekdays.startsWith('*'),
 		},
 		options,
 	)

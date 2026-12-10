@@ -30,6 +30,17 @@ export interface ICronDefinition {
 	readonly days: Set<number>
 	readonly months: Set<number>
 	readonly weekdays: Set<number>
+	/**
+	 * Whether the day of month is restricted (in a cron expression: does not start with "*").
+	 * Like cron(8), a date matches when either the day of month or the weekday matches if both are restricted,
+	 * otherwise both have to match. Defaults to true when days do not contain every day of month.
+	 */
+	readonly daysRestricted?: boolean
+	/**
+	 * Whether the weekday is restricted (in a cron expression: does not start with "*").
+	 * Defaults to true when weekdays do not contain every weekday.
+	 */
+	readonly weekdaysRestricted?: boolean
 }
 
 /** Options for a Cron. */
@@ -64,8 +75,20 @@ export class Cron {
 
 	readonly #timeZone: ITimeZone
 
+	// True when a date matches if either the day or the weekday matches, false when both have to match.
+	readonly #matchesDayOrWeekday: boolean
+
 	public constructor(
-		{ seconds, minutes, hours, days, months, weekdays }: ICronDefinition,
+		{
+			seconds,
+			minutes,
+			hours,
+			days,
+			months,
+			weekdays,
+			daysRestricted,
+			weekdaysRestricted,
+		}: ICronDefinition,
 		options: ICronOptions = {},
 	) {
 		// Throws a RangeError for invalid time zones.
@@ -119,6 +142,10 @@ export class Cron {
 		validateData('days', this.days, { min: 1, max: 31 })
 		validateData('months', this.months, { min: 0, max: 11 })
 		validateData('weekdays', this.weekdays, { min: 0, max: 6 })
+
+		this.#matchesDayOrWeekday =
+			(daysRestricted ?? this.days.length !== 31) &&
+			(weekdaysRestricted ?? this.weekdays.length !== 7)
 
 		// For each element, store a reversed copy in the reversed attribute for finding prev dates.
 		this.reversed = {
@@ -246,7 +273,7 @@ export class Cron {
 
 	/**
 	 * Find the next or previous day in the given month, starting from the given startDay
-	 * that matches either the day or the weekday constraint. startDay itself might also be allowed.
+	 * that matches the day and weekday constraints. startDay itself might also be allowed.
 	 */
 	private findAllowedDayInMonth(
 		dir: 'next' | 'prev',
@@ -255,62 +282,56 @@ export class Cron {
 		startDay: number,
 	): number | undefined {
 		if (startDay < 1) throw new Error('startDay must not be smaller than 1.')
-		// If only days are restricted: allow day based on day constraint only.
-		// If only weekdays are restricted: allow day based on weekday constraint only.
-		// If both are restricted: allow day based on both day and weekday constraint. pick day that is closer to startDay.
-		// If none are restricted: return the day closest to startDay (respecting dir) that is allowed (or startDay itself).
+		// If days and weekdays are both restricted: allow day based on either day or weekday constraint. pick day that is closer to startDay.
+		// Otherwise: allow day based on both day and weekday constraint.
 
 		const daysInMonth = getDaysInMonth(year, month)
-		const daysRestricted = this.days.length !== 31
-		const weekdaysRestricted = this.weekdays.length !== 7
+		const startWeekday = getWeekday(year, month, startDay)
 
-		if (!daysRestricted && !weekdaysRestricted) {
-			if (startDay > daysInMonth) {
-				return dir === 'next' ? undefined : daysInMonth
-			}
-
-			return startDay
+		if (!this.#matchesDayOrWeekday) {
+			return (dir === 'next' ? this.days : this.reversed.days).find(
+				(day) =>
+					(dir === 'next' ? day >= startDay : day <= startDay) &&
+					day <= daysInMonth &&
+					this.weekdays.includes(
+						(((startWeekday + day - startDay) % 7) + 7) % 7,
+					),
+			)
 		}
 
 		// Try to find a day based on the days constraint.
-		let allowedDayByDays: number | undefined
-		if (daysRestricted) {
-			allowedDayByDays =
-				dir === 'next'
-					? this.days.find((x) => x >= startDay)
-					: this.reversed.days.find((x) => x <= startDay)
+		let allowedDayByDays =
+			dir === 'next'
+				? this.days.find((x) => x >= startDay)
+				: this.reversed.days.find((x) => x <= startDay)
 
-			// Make sure the day does not exceed the amount of days in month.
-			if (allowedDayByDays !== undefined && allowedDayByDays > daysInMonth) {
-				allowedDayByDays = undefined
-			}
+		// Make sure the day does not exceed the amount of days in month.
+		if (allowedDayByDays !== undefined && allowedDayByDays > daysInMonth) {
+			allowedDayByDays = undefined
 		}
 
 		// Try to find a day based on the weekday constraint.
 		let allowedDayByWeekdays: number | undefined
-		if (weekdaysRestricted) {
-			const startWeekday = getWeekday(year, month, startDay)
-			const nearestAllowedWeekday =
+		const nearestAllowedWeekday =
+			dir === 'next'
+				? (this.weekdays.find((x) => x >= startWeekday) ?? this.weekdays[0])
+				: (this.reversed.weekdays.find((x) => x <= startWeekday) ??
+					this.reversed.weekdays[0])
+
+		if (nearestAllowedWeekday !== undefined) {
+			const daysBetweenWeekdays =
 				dir === 'next'
-					? (this.weekdays.find((x) => x >= startWeekday) ?? this.weekdays[0])
-					: (this.reversed.weekdays.find((x) => x <= startWeekday) ??
-						this.reversed.weekdays[0])
+					? getDaysBetweenWeekdays(startWeekday, nearestAllowedWeekday)
+					: getDaysBetweenWeekdays(nearestAllowedWeekday, startWeekday)
 
-			if (nearestAllowedWeekday !== undefined) {
-				const daysBetweenWeekdays =
-					dir === 'next'
-						? getDaysBetweenWeekdays(startWeekday, nearestAllowedWeekday)
-						: getDaysBetweenWeekdays(nearestAllowedWeekday, startWeekday)
+			allowedDayByWeekdays =
+				dir === 'next'
+					? startDay + daysBetweenWeekdays
+					: startDay - daysBetweenWeekdays
 
-				allowedDayByWeekdays =
-					dir === 'next'
-						? startDay + daysBetweenWeekdays
-						: startDay - daysBetweenWeekdays
-
-				// Make sure the day does not exceed the month boundaries.
-				if (allowedDayByWeekdays > daysInMonth || allowedDayByWeekdays < 1) {
-					allowedDayByWeekdays = undefined
-				}
+			// Make sure the day does not exceed the month boundaries.
+			if (allowedDayByWeekdays > daysInMonth || allowedDayByWeekdays < 1) {
+				allowedDayByWeekdays = undefined
 			}
 		}
 
@@ -790,7 +811,7 @@ export class Cron {
 			return false
 		}
 
-		if (this.days.length !== 31 && this.weekdays.length !== 7) {
+		if (this.#matchesDayOrWeekday) {
 			return (
 				this.days.indexOf(day) !== -1 || this.weekdays.indexOf(weekday) !== -1
 			)
