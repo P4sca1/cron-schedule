@@ -98,12 +98,11 @@ function parseElement(element: string, constraint: IConstraint): Set<number> {
 	const parseSingleElement = (singleElement: string): number => {
 		singleElement =
 			constraint.aliases?.[singleElement.toLowerCase()] ?? singleElement
-		const parsedElement = Number.parseInt(singleElement, 10)
-
-		if (Number.isNaN(parsedElement)) {
+		if (!/^[+-]?\d+$/.test(singleElement)) {
 			throw new Error(`Failed to parse ${element}: ${singleElement} is NaN.`)
 		}
 
+		const parsedElement = Number.parseInt(singleElement, 10)
 		if (parsedElement < constraint.min || parsedElement > constraint.max) {
 			throw new Error(
 				`Failed to parse ${element}: ${singleElement} is outside of constraint range of ${constraint.min} - ${constraint.max}.`,
