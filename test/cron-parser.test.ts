@@ -491,6 +491,22 @@ describe('parseCronExpression', () => {
 		)
 	})
 
+	test.each([
+		['0 0 * * 5L', '5L', '5L'],
+		['5/15 * * * *', '5/15', '5/15'],
+		['0,5L * * * *', '5L', '5L'],
+		['3-5L * * * *', '3-5L', '5L'],
+		['5- * * * *', '5-', '5-'],
+	])('Should reject partial numbers in %s', (expression, element, token) => {
+		expect(() => parseCronExpression(expression)).toThrow(
+			new Error(`Failed to parse ${element}: ${token} is NaN.`),
+		)
+	})
+
+	test('Should preserve leading plus signs and zeroes in standalone numbers', () => {
+		expect(parseCronExpression('+05 * * * *').minutes).toStrictEqual([5])
+	})
+
 	test('Should be resilient to extra whitespaces', () => {
 		expect(
 			parseCronExpression('    *    *    *      *         * *     '),
