@@ -503,4 +503,13 @@ describe('parseCronExpression', () => {
 			weekdays: Array.from({ length: 7 }, (_, i) => i),
 		})
 	})
+
+	test('Should accept tabs and line breaks as separators', () => {
+		const expected = parseCronExpression('0 12 * * 1')
+		expect(parseCronExpression('0\t12\t*\t*\t1')).toMatchObject(expected)
+		expect(parseCronExpression(' 0 \t 12 \n * * 1\n')).toMatchObject(expected)
+		expect(parseCronExpression('@daily\n')).toMatchObject(
+			parseCronExpression('0 0 * * *'),
+		)
+	})
 })
