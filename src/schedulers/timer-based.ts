@@ -16,6 +16,33 @@ import type { Cron } from '../cron.ts'
 import { type ITimerHandle, longTimeout, wrapFunction } from '../utils.ts'
 
 /**
+ * Calls the function as soon as the given date is reached.
+ * Timers can fire slightly before the requested time has passed on the system clock. In this case,
+ * the rest of the time is waited for. Otherwise, getNextDate would return the same date again
+ * and the task would be executed twice.
+ */
+function callAtDate(
+	date: Date,
+	fn: () => void,
+	handle: ITimerHandle = { timeoutId: undefined },
+): ITimerHandle {
+	// The date may have been reached since it was calculated and negative timeouts cause a warning in Node.js.
+	const timeout = Math.max(date.getTime() - Date.now(), 0)
+
+	return longTimeout(
+		() => {
+			if (Date.now() < date.getTime()) {
+				callAtDate(date, fn, handle)
+			} else {
+				fn()
+			}
+		},
+		timeout,
+		handle,
+	)
+}
+
+/**
  * A cron scheduler that is based on timers.
  * It will create one timer for every scheduled cron.
  * When the node timeout limit of ~24 days would be exceeded,
@@ -33,10 +60,10 @@ export class TimerBasedCronScheduler {
 		task: () => unknown,
 		opts?: { errorHandler?: (err: unknown) => unknown },
 	): ITimerHandle {
-		const nextSchedule = cron.getNextDate()
-		const timeout = nextSchedule.getTime() - Date.now()
-
-		return longTimeout(wrapFunction(task, opts?.errorHandler), timeout)
+		return callAtDate(
+			cron.getNextDate(),
+			wrapFunction(task, opts?.errorHandler),
+		)
 	}
 
 	/**
@@ -49,11 +76,11 @@ export class TimerBasedCronScheduler {
 		opts?: { errorHandler?: (err: unknown) => unknown; handle?: ITimerHandle },
 	): ITimerHandle {
 		const handle = opts?.handle ?? { timeoutId: undefined }
-		const timeout = cron.getNextDate().getTime() - Date.now()
 
 		// The handle is passed on, so that it always holds the current timeout, also when
 		// multiple consecutive timeouts are needed for dates beyond the timeout limit.
-		return longTimeout(
+		return callAtDate(
+			cron.getNextDate(),
 			() => {
 				// Schedule the next execution first, so that the task itself can clear the interval.
 				let schedulingFailed = false
@@ -72,7 +99,6 @@ export class TimerBasedCronScheduler {
 					opts?.errorHandler?.(schedulingError)
 				}
 			},
-			timeout,
 			handle,
 		)
 	}
