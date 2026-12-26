@@ -16,28 +16,29 @@ import type { Cron } from '../cron.ts'
 import { type ITimerHandle, longTimeout, wrapFunction } from '../utils.ts'
 
 /**
- * Calls the function as soon as the given date is reached.
- * Timers can fire slightly before the requested time has passed on the system clock. In this case,
- * the rest of the time is waited for. Otherwise, getNextDate would return the same date again
- * and the task would be executed twice.
+ * Calls the function on the next cron date.
+ * Timers can fire slightly before the requested time has passed on the system clock. The function
+ * is not called in this case, because getNextDate would return the same date again afterwards and
+ * the task would be executed twice. Instead, the next date is calculated again. This is the same date,
+ * unless the system clock was turned back in the meantime.
  */
-function callAtDate(
-	date: Date,
+function callAtNextDate(
+	cron: Cron,
 	fn: () => void,
 	handle: ITimerHandle = { timeoutId: undefined },
 ): ITimerHandle {
-	// The date may have been reached since it was calculated and negative timeouts cause a warning in Node.js.
-	const timeout = Math.max(date.getTime() - Date.now(), 0)
+	const date = cron.getNextDate().getTime()
 
 	return longTimeout(
 		() => {
-			if (Date.now() < date.getTime()) {
-				callAtDate(date, fn, handle)
+			if (Date.now() < date) {
+				callAtNextDate(cron, fn, handle)
 			} else {
 				fn()
 			}
 		},
-		timeout,
+		// The date may have been reached since it was calculated.
+		Math.max(date - Date.now(), 0),
 		handle,
 	)
 }
@@ -60,10 +61,7 @@ export class TimerBasedCronScheduler {
 		task: () => unknown,
 		opts?: { errorHandler?: (err: unknown) => unknown },
 	): ITimerHandle {
-		return callAtDate(
-			cron.getNextDate(),
-			wrapFunction(task, opts?.errorHandler),
-		)
+		return callAtNextDate(cron, wrapFunction(task, opts?.errorHandler))
 	}
 
 	/**
@@ -79,8 +77,8 @@ export class TimerBasedCronScheduler {
 
 		// The handle is passed on, so that it always holds the current timeout, also when
 		// multiple consecutive timeouts are needed for dates beyond the timeout limit.
-		return callAtDate(
-			cron.getNextDate(),
+		return callAtNextDate(
+			cron,
 			() => {
 				// Schedule the next execution first, so that the task itself can clear the interval.
 				let schedulingFailed = false
