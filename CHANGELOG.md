@@ -1,5 +1,17 @@
 # Changelog
 
+## [v8.0.2](https://github.com/P4sca1/cron-schedule/releases/tag/v8.0.2)
+
+[Compare to previous version](https://github.com/P4sca1/cron-schedule/compare/v8.0.1...v8.0.2)
+
+### Bug Fixes
+
+- do not execute timer based tasks before the cron date (#392) ([2dd6691](https://github.com/P4sca1/cron-schedule/commit/2dd66915a5e011e6eee2f397f849b4eb9a31e417))
+- keep due tasks stable during cancellation (#388) ([9b6d6f2](https://github.com/P4sca1/cron-schedule/commit/9b6d6f2c3936186537fa7d46d23d749dd7abf95a))
+- accept tabs and line breaks between cron expression fields (#391) ([1ab42d1](https://github.com/P4sca1/cron-schedule/commit/1ab42d16f58c63709ed829c94c7edfeabcde6630))
+- reject partially numeric cron tokens (#390) ([7107a6c](https://github.com/P4sca1/cron-schedule/commit/7107a6c94fcfc72b7e447ae5da362237ba80d391))
+- match day of month and weekday like cron when one starts with an asterisk (#389) ([8a1706b](https://github.com/P4sca1/cron-schedule/commit/8a1706b04f6469d16d2b420bd6f6e2fb1d00202c))
+
 ## [v8.0.1](https://github.com/P4sca1/cron-schedule/releases/tag/v8.0.1)
 
 [Compare to previous version](https://github.com/P4sca1/cron-schedule/compare/v8.0.0...v8.0.1)
