@@ -190,10 +190,11 @@ export function parseCronExpression(
 	}
 
 	// Convert time nicknames.
+	cronExpression = cronExpression.trim()
 	cronExpression = timeNicknames[cronExpression.toLowerCase()] ?? cronExpression
 
-	// Split the cron expression into its elements, removing empty elements (extra whitespaces).
-	const elements = cronExpression.split(' ').filter((elem) => elem.length > 0)
+	// Split the cron expression into its elements, removing empty elements (extra whitespaces, tabs and line breaks).
+	const elements = cronExpression.split(/\s+/).filter((elem) => elem.length > 0)
 	if (elements.length < 5 || elements.length > 6) {
 		throw new Error('Invalid cron expression: expected 5 or 6 elements.')
 	}
