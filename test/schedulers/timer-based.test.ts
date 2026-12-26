@@ -194,3 +194,72 @@ describe('TimerBasedCronScheduler.setInterval with a throwing error handler', ()
 		expect(vi.getTimerCount()).toBe(1)
 	})
 })
+
+describe('TimerBasedCronScheduler with a timer that fires early', () => {
+	const MINUTE = 60 * 1000
+	const cron = parseCronExpression('* * * * *')
+
+	/** Lets the next timer fire the given amount of milliseconds before the requested time. */
+	const fireNextTimerEarly = (milliseconds: number) => {
+		const setTimeout = globalThis.setTimeout
+		vi.spyOn(globalThis, 'setTimeout').mockImplementationOnce(((
+			fn: () => void,
+			timeout: number,
+		) => setTimeout(fn, timeout - milliseconds)) as typeof setTimeout)
+	}
+
+	/** Creates a task that records the times at which it was executed. */
+	const createTask = () => {
+		const executions: number[] = []
+		return { executions, task: () => executions.push(Date.now()) }
+	}
+
+	afterEach(() => {
+		vi.restoreAllMocks()
+		vi.clearAllTimers()
+	})
+
+	test('setInterval executes the task once per cron date', () => {
+		const { executions, task } = createTask()
+		const date = cron.getNextDate().getTime()
+		fireNextTimerEarly(1)
+		TimerBasedCronScheduler.setInterval(cron, task)
+
+		vi.advanceTimersByTime(date - Date.now() + 10)
+		expect(executions).toEqual([date])
+		expect(vi.getTimerCount()).toBe(1)
+
+		vi.advanceTimersByTime(MINUTE)
+		expect(executions).toEqual([date, date + MINUTE])
+	})
+
+	test('setTimeout does not execute the task before the cron date', () => {
+		const { executions, task } = createTask()
+		const date = cron.getNextDate().getTime()
+		fireNextTimerEarly(1)
+		TimerBasedCronScheduler.setTimeout(cron, task)
+
+		vi.advanceTimersByTime(date - Date.now() - 1)
+		expect(executions).toEqual([])
+		vi.advanceTimersByTime(1)
+		expect(executions).toEqual([date])
+		expect(vi.getTimerCount()).toBe(0)
+	})
+
+	test.each(['setTimeout', 'setInterval'] as const)(
+		'%s can be cleared while waiting for the rest of the time',
+		(method) => {
+			const { executions, task } = createTask()
+			const date = cron.getNextDate().getTime()
+			fireNextTimerEarly(10)
+			const handle = TimerBasedCronScheduler[method](cron, task)
+
+			vi.advanceTimersByTime(date - Date.now() - 5)
+			expect(vi.getTimerCount()).toBe(1)
+			TimerBasedCronScheduler.clearTimeoutOrInterval(handle)
+			expect(vi.getTimerCount()).toBe(0)
+			vi.advanceTimersByTime(2 * MINUTE)
+			expect(executions).toEqual([])
+		},
+	)
+})
