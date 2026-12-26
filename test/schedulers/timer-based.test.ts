@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Cron, parseCronExpression } from '../../src/index.ts'
 import { TimerBasedCronScheduler } from '../../src/schedulers/timer-based.ts'
 
@@ -214,6 +214,11 @@ describe('TimerBasedCronScheduler with a timer that fires early', () => {
 		return { executions, task: () => executions.push(Date.now()) }
 	}
 
+	beforeEach(() => {
+		// Start at a full minute, so that the next cron date is always a minute away.
+		vi.advanceTimersByTime(cron.getNextDate().getTime() - Date.now())
+	})
+
 	afterEach(() => {
 		vi.restoreAllMocks()
 		vi.clearAllTimers()
@@ -245,6 +250,27 @@ describe('TimerBasedCronScheduler with a timer that fires early', () => {
 		expect(executions).toEqual([date])
 		expect(vi.getTimerCount()).toBe(0)
 	})
+
+	test.each(['setTimeout', 'setInterval'] as const)(
+		'%s uses the next date of the corrected clock when the clock was turned back',
+		(method) => {
+			const { executions, task } = createTask()
+			const date = cron.getNextDate().getTime()
+			// The date was calculated while the clock was one hour ahead.
+			vi.spyOn(cron, 'getNextDate').mockReturnValueOnce(
+				new Date(date + 60 * MINUTE),
+			)
+			fireNextTimerEarly(60 * MINUTE + 1000)
+			TimerBasedCronScheduler[method](cron, task)
+
+			vi.advanceTimersByTime(MINUTE)
+			expect(executions).toEqual([date])
+			vi.advanceTimersByTime(MINUTE)
+			expect(executions).toEqual(
+				method === 'setInterval' ? [date, date + MINUTE] : [date],
+			)
+		},
+	)
 
 	test.each(['setTimeout', 'setInterval'] as const)(
 		'%s can be cleared while waiting for the rest of the time',
